@@ -1,0 +1,49 @@
+services:
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    ports:
+      - "${MINIO_API_PORT:-5002}:9000"
+      - "${MINIO_CONSOLE_PORT:-5001}:9001"
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-admin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-password}
+      - MINIO_BROWSER=${MINIO_BROWSER:-on}
+    env_file:
+      - .env
+    networks:
+      - app-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.minio-local.rule=Host(`${MINIO_API_LOCAL_HOST}`)"
+      - "traefik.http.routers.minio-local.entrypoints=web"
+      - "traefik.http.routers.minio-prod.rule=Host(`${MINIO_API_PROD_HOST}`)"
+      - "traefik.http.routers.minio-prod.entrypoints=websecure"
+      - "traefik.http.routers.minio-prod.tls=true"
+      - "traefik.http.routers.minio-prod.tls.certresolver=letsencrypt"
+      - "traefik.http.services.minio.loadbalancer.server.port=9000"
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: always
+
+  mc:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    entrypoint: /bin/sh
+    command: -c "/scripts/setup.sh"
+    volumes:
+      - ./scripts:/scripts
+
+volumes:
+  minio_data:
+
+networks:
+  app-network:
+    external: true
